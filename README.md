@@ -278,6 +278,21 @@ python scripts/hybrid_eval.py ablation --truth data/synthetic/dev.jsonl --raw de
 
 `hybrid_eval.py` refuses the official test unless `--final` is passed.
 
+### Round 2: atypical names and existing models
+
+Plan, systems and protocol: [`docs/experiments-round2.md`](docs/experiments-round2.md).
+
+- `scripts/build_atypical.py` builds `test_c` as minimal pairs with `test_a`: in each variant exactly one person is
+  rewritten with one hard name shape (double surname / first name, apostrophe, homonym / indeclinable / foreign
+  surname, uppercase, surname-only, name + patronymic, Latin script), everything else is unchanged;
+- `scripts/slice_eval.py` scores any system per surface shape, case × gender and subtype, and (`--base-truth`)
+  compares the same mentions in `test_a` and `test_c` per phenomenon, with bootstrap intervals;
+- `scripts/external_models.py` runs OpenAI Privacy Filter, knowledgator GLiNER-PII and `illia-dagil/pii-ua`
+  (mapping / threshold chosen on dev), `scripts/gliner_finetune.py` and `scripts/opf_data.py` fine-tune two of them
+  on our data (environment: `requirements-external.txt`);
+- `scripts/vast_experiments.sh` runs all of it, plus XLM-R v1 / v2, on one GPU (it replaces `vast_train.sh`, which
+  lacked the organizers' `data/evaluate.py` needed for dev epoch selection).
+
 ## Setup
 
 macOS / Linux:
@@ -337,8 +352,11 @@ Done:
 - hybrid layer: rules for structured PII and span-boundary repair;
 - CPU / RAM / time check of the neural baseline (21 min, 1.7 GB).
 
+- round 2 code: atypical-name test set, slice evaluation, external baselines (zero-shot + fine-tuned).
+
 Next:
 
+- run `scripts/vast_experiments.sh` and fill the results of [`docs/experiments-round2.md`](docs/experiments-round2.md);
 - retrain XLM-R on v2 data; compare v1-trained vs v2-trained on both internal test versions;
 - hybrid ablation on dev / test_a / test_b with the new model;
 - person-mention linking (`Петренко О.О.` ↔ `Петренка Олега Олеговича`) to cut
@@ -390,6 +408,10 @@ python data/evaluate.py data/test/court_cases.jsonl submission.jsonl [--cosine]
 | `scripts/ner_baseline.py` | XLM-R training / inference / evaluation |
 | `scripts/hybrid.py`, `scripts/hybrid_eval.py` | Hybrid layer and its evaluation |
 | `scripts/verify_synthetic_data.py` | Structural and anti-leakage checks |
+| `scripts/build_atypical.py`, `scripts/slice_eval.py` | Atypical-name test set and per-slice evaluation |
+| `scripts/external_models.py`, `gliner_finetune.py`, `opf_data.py` | Existing models as baselines (zero-shot / fine-tuned) |
+| `scripts/pseudonyms.py` | Pseudonym assignment shared by all systems |
+| `scripts/vast_experiments.sh` | All round-2 GPU experiments in one run |
 | `data/evaluate.py` | Official task evaluator (not in git) |
 
 ## License

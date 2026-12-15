@@ -17,3 +17,5 @@ __pycache__/
 .pytest_cache/
 *.tmp
 .DS_Store
+.venv-ext/
+runs/

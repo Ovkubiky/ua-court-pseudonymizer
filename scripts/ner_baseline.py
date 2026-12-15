@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import importlib.util
 import json
 import random
@@ -21,6 +20,7 @@ from transformers import AutoModelForTokenClassification, AutoTokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hybrid  # noqa: E402  (rules + boundary repair on top of the model)
+from pseudonyms import SURNAME_MAP, assign_pseudonyms, normalized_surface, person_key  # noqa: E402,F401
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -244,63 +244,6 @@ def predict_rows(model, tokenizer, rows: list[dict], max_length: int, stride: in
     return predictions
 
 
-def load_surname_map() -> dict[str, str]:
-    result = {}
-    path = ROOT / "notebooks" / "resources" / "name_declensions.csv"
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        for row in csv.DictReader(handle):
-            if row["тип"] != "прізвище":
-                continue
-            nominative = row["називний"].strip().lower()
-            for column in ("називний", "родовий", "давальний", "знахідний", "орудний", "місцевий", "кличний"):
-                form = row[column].strip().lower()
-                if form:
-                    result[form] = nominative
-    return result
-
-
-SURNAME_MAP = load_surname_map()
-
-
-def normalized_surface(text: str) -> str:
-    import unicodedata
-    text = unicodedata.normalize("NFKC", text).lower()
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
-
-
-def person_key(surface: str) -> str:
-    words = re.findall(r"[А-ЯІЇЄҐа-яіїєґ'’ʼ\-]+", surface.lower())
-    for word in words:
-        if word in SURNAME_MAP:
-            return "surname:" + SURNAME_MAP[word]
-    return "surface:" + normalized_surface(surface).replace(" ", "")
-
-
-def assign_pseudonyms(text: str, spans: list[tuple[int, int, str]]) -> list[dict]:
-    counters = {category: 0 for category in CATEGORIES}
-    keys = {category: {} for category in CATEGORIES}
-    annotations = []
-    for start, end, category in spans:
-        if start < 0 or end > len(text) or start >= end:
-            raise AssertionError(
-                f"Decoded invalid span [{start}, {end}) for text length {len(text)}"
-            )
-        surface = text[start:end]
-        if not surface.strip():
-            raise AssertionError(f"Decoded whitespace-only span [{start}, {end})")
-        key = person_key(surface) if category == "ОСОБА" else "surface:" + normalized_surface(surface)
-        if key not in keys[category]:
-            counters[category] += 1
-            keys[category][key] = counters[category]
-        annotations.append({
-            "start": start,
-            "end": end,
-            "pseudonym": f"{category}_{keys[category][key]}",
-        })
-    return sorted(annotations, key=lambda item: (item["start"], item["end"], item["pseudonym"]))
-
-
 def evaluate_predictions(truth_path: Path, prediction_rows: list[dict], cosine: bool = False) -> dict:
     spec = importlib.util.spec_from_file_location("court_evaluator", ROOT / "data" / "evaluate.py")
     evaluator = importlib.util.module_from_spec(spec)
@@ -442,7 +385,7 @@ def train(args: argparse.Namespace) -> None:
         "selected_metrics": best["metrics"],
     })
     (output_dir / "training_config.json").write_text(
-        json.dumps(config, ensure_ascii=False, indent=2),
+        json.dumps(config, ensure_ascii=False, indent=2, default=str),  # paths in args -> strings
         encoding="utf-8",
     )
     (output_dir / "label_mapping.json").write_text(
@@ -460,6 +403,7 @@ def infer(args: argparse.Namespace) -> None:
         "dev": data_dir / "dev.jsonl",
         "test_a": data_dir / "test_a.jsonl",
         "test_b": data_dir / "test_b.jsonl",
+        "test_c": data_dir / "test_c.jsonl",
         "official": ROOT / "data" / "test" / "court_cases.jsonl",
     }
     if args.split not in split_paths:
@@ -510,6 +454,7 @@ def evaluate(args: argparse.Namespace) -> None:
         "dev": data_dir / "dev.jsonl",
         "test_a": data_dir / "test_a.jsonl",
         "test_b": data_dir / "test_b.jsonl",
+        "test_c": data_dir / "test_c.jsonl",
         "official": ROOT / "data" / "test" / "court_cases.jsonl",
     }
     truth = truth_paths[args.split]
@@ -568,7 +513,7 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.set_defaults(func=train)
 
     infer_parser = subparsers.add_parser("infer", help="Write JSONL predictions for a split")
-    infer_parser.add_argument("--split", choices=("train", "dev", "test_a", "test_b", "official"), required=True)
+    infer_parser.add_argument("--split", choices=("train", "dev", "test_a", "test_b", "test_c", "official"), required=True)
     infer_parser.add_argument("--checkpoint", type=Path, default=Path("baselines/ner_xlm_roberta/selected"))
     infer_parser.add_argument("--output", type=Path, required=True)
     infer_parser.add_argument("--max-length", type=int, default=256)
@@ -585,7 +530,7 @@ def build_parser() -> argparse.ArgumentParser:
     infer_parser.set_defaults(func=infer)
 
     evaluate_parser = subparsers.add_parser("evaluate", help="Evaluate JSONL predictions with data/evaluate.py")
-    evaluate_parser.add_argument("--split", choices=("dev", "test_a", "test_b", "official"), required=True)
+    evaluate_parser.add_argument("--split", choices=("dev", "test_a", "test_b", "test_c", "official"), required=True)
     evaluate_parser.add_argument("--predictions", type=Path, required=True)
     evaluate_parser.add_argument("--output", type=Path, required=True)
     evaluate_parser.add_argument("--data-dir", type=Path, default=Path("data/synthetic"))

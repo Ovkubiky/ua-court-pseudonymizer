@@ -1,0 +1,9 @@
+# Separate environment for the external baselines (scripts/external_models.py, gliner_finetune.py, opf_finetune.sh).
+# Kept apart from requirements.txt because the XLM-R pipeline pins transformers<5.
+torch
+transformers>=5.6
+accelerate>=1.1
+sentencepiece
+gliner>=0.2.28
+opf @ git+https://github.com/openai/privacy-filter@f7f00ca7fb869683eb732c010299d901457f19c3
+pandas

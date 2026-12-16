@@ -99,7 +99,7 @@ train_xlmr() {  # version: v1 / v2 / v3 (v3 = v2 train + hard name shapes, scrip
   upload "$out" "models/ner_xlm_roberta_$v" "XLM-R trained on synthetic $v"
   upload "preds/train_$v" "preds/train_$v" "Predictions of the $v-trained XLM-R"
 }
-if has xlmr; then train_xlmr v2; train_xlmr v1; fi
+if has xlmr; then for v in ${XLMR_VERSIONS:-v2 v1}; do train_xlmr "$v"; done; fi   # XLMR_VERSIONS="v1": skip v2
 if has xlmr_v3; then
   test -f data/synthetic_v3/train.jsonl || { echo "missing data/synthetic_v3: run scripts/build_train_hard.py and push"; exit 1; }
   train_xlmr v3

@@ -22,12 +22,12 @@ quiet() { grep -v -e Welcome -e 'Have fun' -e 'AI agents' || true; }   # drop th
 case $MODE in
 push)
   # code, synthetic data and the evaluator; no venvs, git history, organizers' parquet or old artifacts
-  rsync -a -e "$SSH" --exclude='.git/' --exclude='.venv*/' --exclude='__pycache__/' --exclude='artifacts/' \
+  rsync -az -e "$SSH" --exclude='.git/' --exclude='.venv*/' --exclude='__pycache__/' --exclude='artifacts/' \
     --exclude='runs/' --exclude='data/train/' --exclude='baselines/' --exclude='preds/' \
     ./ "$HOST:$REMOTE/"
   # the run, then the .finished mark (also after a crash)
   $SSH "$HOST" "cd $REMOTE && rm -f /workspace/.finished && \
-    tmux new -d -s exp 'STAGES=\"${STAGES:-xlmr external gliner_ft opf_ft}\" bash scripts/vast_experiments.sh 2>&1 | tee exp.log; touch /workspace/.finished' && \
+    tmux new -d -s exp 'XLMR_VERSIONS=\"${XLMR_VERSIONS:-v2 v1}\" STAGES=\"${STAGES:-xlmr external gliner_ft opf_ft}\" bash scripts/vast_experiments.sh 2>&1 | tee exp.log; touch /workspace/.finished' && \
     tmux ls" 2>&1 | quiet
   ;;
 pull)
@@ -36,12 +36,12 @@ pull)
   echo "copying to $DEST"
   ERR=$DEST/rsync_errors.log
   sync_small() {  # predictions, logs, json, the official test file: small, copied every 3 min
-    rsync -a --partial --timeout=120 -e "$SSH" --include='preds/***' --include='exp.log' --include='data/' --include='data/test/***' \
+    rsync -az --partial --timeout=120 -e "$SSH" --include='preds/***' --include='exp.log' --include='data/' --include='data/test/***' \
       --include='baselines/' --include='baselines/*/' --include='baselines/*/*.json' \
       --exclude='*' "$HOST:$REMOTE/" "$DEST/" 2>>"$ERR" || { echo "$(date) rsync (small) failed, see $ERR"; return 1; }
   }
   sync_models() {  # selected / fine-tuned models (GBs): only once, after the run, never blocking the small copy
-    rsync -a --partial --timeout=300 -e "$SSH" --include='baselines/' --include='baselines/*/' \
+    rsync -az --partial --timeout=300 -e "$SSH" --include='baselines/' --include='baselines/*/' \
       --include='baselines/*/selected/***' --include='baselines/*/final/***' --include='baselines/opf_ft/***' \
       --exclude='*' "$HOST:$REMOTE/" "$DEST/" 2>>"$ERR" || { echo "$(date) rsync (models) failed, see $ERR"; return 1; }
   }

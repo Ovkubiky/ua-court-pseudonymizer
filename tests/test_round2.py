@@ -89,3 +89,19 @@ def test_opf_conversion():
     out = opf_data.convert(row)
     assert out["label"] == [{"category": "osoba", "start": 0, "end": 4}, {"category": "nomer", "start": 6, "end": 14}]
     assert out["info"] == {"id": "7"}
+
+
+def test_person_linking_joins_forms_and_keeps_namesakes_apart():
+    from pseudonyms import assign_pseudonyms
+    text = "Петренко О.О. позов до Петренка Олега Олеговича; Петренко І.В. свідок; Петренко пояснив."
+    names = ["Петренко О.О.", "Петренка Олега Олеговича", "Петренко І.В.", "Петренко"]
+    spans, pos = [], 0
+    for n in names:
+        s = text.index(n, pos)
+        spans.append((s, s + len(n), "ОСОБА"))
+        pos = s + len(n)
+    codes = [a["pseudonym"] for a in assign_pseudonyms(text, spans)]
+    assert codes[0] == codes[1] != codes[2]
+    assert codes[3] == codes[2]          # surname only -> the most recently mentioned namesake
+    old = [a["pseudonym"] for a in assign_pseudonyms(text, spans, linking=False)]
+    assert old[0] != old[1]

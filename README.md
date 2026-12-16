@@ -101,10 +101,7 @@ The file `data/evaluate.py` implements the task's official scoring:
 The `pseudonymized` and `annotations` fields must remain test-only. They must never be
 used for model training or parameter selection.
 
-
-The organizers' Google Drive folder also contains two earlier versions of the test
-(`6.10.2026_court_cases.jsonl`, `8.10.2026_court_cases.jsonl`). `court_cases.jsonl` is the
-latest one (a few annotation fixes); always evaluate on it.
+Evaluate on `data/test/court_cases.jsonl` only.
 
 ### Training data
 

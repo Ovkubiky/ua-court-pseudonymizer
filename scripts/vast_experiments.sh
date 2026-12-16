@@ -26,7 +26,7 @@ STAGES=${STAGES:-"xlmr external gliner_ft opf_ft"}
 SPLITS="dev test_a test_b test_c"
 EXT=.venv-ext/bin/python
 has() { [[ " $STAGES " == *" $1 "* ]]; }
-upload() { if [ -n "${HF_TOKEN:-}" ]; then hf upload "$REPO" "$1" "$2" --repo-type dataset --commit-message "$3"; fi; }
+upload() { if [ -n "${UPLOAD_HF:-}" ] && [ -n "${HF_TOKEN:-}" ]; then hf upload "$REPO" "$1" "$2" --repo-type dataset --commit-message "$3" || echo "upload failed: $1"; fi; }   # opt-in: Vast images may carry a foreign HF_TOKEN
 stamp() { echo "=== $(date '+%F %T') $*"; }
 
 # every stage runs in its own process: a failing stage is reported and the next one still runs

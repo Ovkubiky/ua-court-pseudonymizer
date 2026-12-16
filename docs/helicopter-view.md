@@ -217,6 +217,19 @@ CI і повні таблиці: `docs/results/compare_methods_v2_only.md`.
 - іноземне −0.389;
 - омонім +0.172.
 
+
+### 5.5 Методи 1 / 2 / 2B (нічний прогін 16.12)
+
+Повні таблиці (dev, test_a, test_b, test_c за явищами з 95% CI): `docs/results/compare_methods.md`.
+Абляція гібридного шару для v2: `docs/results/hybrid_ablation.md`.
+
+| Relaxed macro F1 | 1: v1 | v2 без hybrid | 2: v2 + hybrid | 2B: v3 + hybrid |
+|---|---:|---:|---:|---:|
+| dev | 0.896 | 0.976 | 0.906 | 0.905 |
+| test_a | 0.876 | 0.969 | 0.964 | 0.955 |
+| test_b | 0.821 | 0.976 | 0.963 | 0.960 |
+| Ризик деанонімізації, test_a | 0.192 | 0.014 | 0.014 | 0.036 |
+
 ## 6. План
 
 ### Трек GPU: один запуск на Vast

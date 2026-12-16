@@ -24,10 +24,11 @@ import slice_eval as se  # noqa: E402
 from pseudonyms import assign_pseudonyms  # noqa: E402
 
 # name -> (raw predictions folder inside the run, apply the hybrid layer)
-METHODS = {"old: XLM-R v1": ("preds/train_v1/eval_v2", False),
-           "new: XLM-R v2 + hybrid": ("preds/train_v2/eval_v2", True),
-           "B: XLM-R v3 + hybrid": ("preds/train_v3/eval_v2", True)}
-SPLITS = ["test_a", "test_b"]           # internal tests with a realistic distribution
+METHODS = {"1: XLM-R v1": ("preds/train_v1/eval_v2", False),
+           "XLM-R v2, no hybrid": ("preds/train_v2/eval_v2", False),
+           "2: XLM-R v2 + hybrid": ("preds/train_v2/eval_v2", True),
+           "2B: XLM-R v3 + hybrid": ("preds/train_v3/eval_v2", True)}
+SPLITS = ["dev", "test_a", "test_b"]           # internal tests with a realistic distribution
 TYPES = ["ОСОБА", "АДРЕСА", "НОМЕР", "ІНФОРМАЦІЯ"]
 
 

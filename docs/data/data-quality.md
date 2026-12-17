@@ -1,5 +1,8 @@
 # Data Quality Report
 
+> Written for synthetic data **v1**, before any model was trained. v2 and v3 are described in the README
+> («Data versions») and `docs/round2/experiments-round2.md`; this report was not rebuilt for them.
+
 ## Scope
 
 This report describes synthetic-data quality and known limitations. It does not claim
@@ -103,9 +106,9 @@ normalized generated counts use exact PII prefixes.
 | Random gender assignment | 17.8%. gender_from_context=false in person annotations. | A name or surrounding agreement may have a mismatched gender. | Assign gender only from confidence-bearing context. | Expand context inference and flag remaining mismatches. | Known limitation |
 | Clear-text names | 16010 annotations. Subtype clear_name in synthetic annotations. | A model can learn to ignore public names that remain in training text. | Detected initialism/full-name patterns are labelled. | Add surname-only and first-name-only detection. | Partial |
 | Address-region mismatch | Not yet measured from saved annotations. Generator uses document region for 85% of addresses. | Generated addresses may be geographically inconsistent. | Region detection is used during generation. | Measure detected-region/address consistency on all splits. | Partially implemented |
-| Limited name inventory | 24 given names and 32 surnames per gender, approximately. docs/DECISION_LOG.md and name-declension table. | Synthetic documents may encourage memorization of a small name set. | Train/test names come from separate pools. | Integrate lang-uk/name_freq_dict_uk. | Planned |
+| Limited name inventory | 24 given names and 32 surnames per gender, approximately. docs/data/DECISION_LOG.md and name-declension table. | Synthetic documents may encourage memorization of a small name set. | Train/test names come from separate pools. | Integrate lang-uk/name_freq_dict_uk. | Planned |
 | Small official-test type coverage | 168 ІНФОРМАЦІЯ entities. Official test statistics. | Subtype-level conclusions have wide confidence intervals. | Rare-subtype test_b is used for internal measurement. | Report confidence intervals and per-subtype errors. | Mitigated |
-| Official test domain shift | 240 decisions; 97.5% Supreme Court cassation. data_stats.ipynb and docs/DECISION_LOG.md. | A court-model may not generalize to the broad training domain. | Stratify synthetic sets across proceeding type and instance. | Compare in-domain and cross-domain results. | Measured |
+| Official test domain shift | 240 decisions; 97.5% Supreme Court cassation. data_stats.ipynb and docs/data/DECISION_LOG.md. | A court-model may not generalize to the broad training domain. | Stratify synthetic sets across proceeding type and instance. | Compare in-domain and cross-domain results. | Measured |
 
 ## Case-Rule Findings
 

@@ -9,7 +9,7 @@
 |---|---|---|
 | «Додати оцінку нетипових випадків, наприклад подвійних імен і прізвищ» | Новий тест `test_c`, побудований як мінімальні пари з `test_a` (10 явищ і контроль). Парна оцінка «до → після» на тих самих згадках | `scripts/build_atypical.py`, `scripts/slice_eval.py` |
 | «Порівняння з моделями knowledgator і OpenAI Privacy Filter» | Zero-shot і донавчання обох на нашому train v2. Додатково `illia-dagil/pii-ua` з огляду MINTSYFRAGOVUA | `scripts/external_models.py`, `scripts/gliner_finetune.py`, `scripts/opf_data.py` |
-| «Організуйтесь краще (−1 бал)» | Експерименти розписані як 5 питань (Q1–Q5); кожне питання має свій експеримент і свою таблицю результатів | `docs/experiments-round2.md`, документ-план у Claude Docs |
+| «Організуйтесь краще (−1 бал)» | Експерименти розписані як 5 питань (Q1–Q5); кожне питання має свій експеримент і свою таблицю результатів | `docs/round2/experiments-round2.md`, документ-план у Claude Docs |
 
 Питання, на які відповідає запуск:
 
@@ -261,7 +261,7 @@ python scripts/compare_methods.py --run runs/<дата> --out docs/results/compa
 
 ## Порядок читання коду
 
-1. `docs/experiments-round2.md` — план і протокол.
+1. `docs/round2/experiments-round2.md` — план і протокол.
 2. `scripts/build_atypical.py`: функції `target_of`, `template_of`, `render`, `make_variant`.
 3. `scripts/slice_eval.py`: функції `mention_hits`, `paired`.
 4. `scripts/compare_methods.py` — старий метод проти нового.

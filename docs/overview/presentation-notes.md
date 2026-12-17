@@ -1,5 +1,8 @@
 # Interim Presentation Evidence
 
+> Written for the interim (round 1) presentation; its «Completed / In Progress / Planned» table and plans are as of
+> that date. Final state: README («Status») and `docs/overview/helicopter-view.md`.
+
 ## Purpose
 
 This file collects the factual evidence, slide structure, figures, limitations, and
@@ -152,7 +155,7 @@ NER annotations.
 | Data sizes | Complete | README, quality report, notebook |
 | Entity distributions | Complete | quality report, enhanced EDA |
 | Domain shift | Complete | data statistics and quality report |
-| Synthetic methodology | Complete | README and docs/DECISION_LOG.md |
+| Synthetic methodology | Complete | README and docs/data/DECISION_LOG.md |
 | Representative examples | Prepared | review sample and dev JSONL |
 | Manual linguistic review | In progress | 20-document review sample |
 
@@ -272,7 +275,7 @@ It does **not** prove model quality.
 - `data/evaluate.py`
 - `data/sample_submission.jsonl`
 - `scripts/verify_synthetic_data.py`
-- `docs/data-quality.md`
+- `docs/data/data-quality.md`
 
 ### Evidence status
 
@@ -293,7 +296,7 @@ It does **not** prove model quality.
 
 The 20-document dev sample is in:
 
-- `docs/manual-review.md`
+- `docs/data/manual-review.md`
 - `data/synthetic/manual_review_sample.csv`
 
 The sample is automatically risk-ranked using:

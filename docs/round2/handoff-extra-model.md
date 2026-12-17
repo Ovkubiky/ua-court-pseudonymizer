@@ -1,6 +1,6 @@
 # Контекст для агента: ще одна модель на тренування
 
-Гілка `data-v2-hybrid`. Загальний огляд проєкту: `docs/helicopter-view.md`. Презентація — 17.12, вранці.
+Гілка `data-v2-hybrid`. Загальний огляд проєкту: `docs/overview/helicopter-view.md`. Презентація — 17.12, вранці.
 
 ## Задача
 
@@ -66,7 +66,7 @@ NER для псевдонімізації українських судових 
 
 1. Передбачення у форматі `{"id", "annotations": [{"start", "end", "pseudonym"}]}`. Псевдоніми дає `pseudonyms.assign_pseudonyms(text, spans)`, де `spans` — це `[(start, end, "ОСОБА"), …]`.
 2. Метрики: `python data/evaluate.py data/synthetic/test_a.jsonl preds.jsonl` (те саме для dev і test_b).
-3. Нетипові імена: `python scripts/slice_eval.py --truth data/synthetic/test_c.jsonl --base-truth data/synthetic/test_a.jsonl …` (приклад у `docs/experiments-round2.md`).
+3. Нетипові імена: `python scripts/slice_eval.py --truth data/synthetic/test_c.jsonl --base-truth data/synthetic/test_a.jsonl …` (приклад у `docs/round2/experiments-round2.md`).
 4. Для таблиці поруч із методами 1 / 2 / 2B: додати запис `"назва": ("preds/<name>/eval_v2", True)` у `METHODS` у `scripts/compare_methods.py` (`True` означає накласти гібридний шар). Скрипт очікує сирі спани `<run>/preds/<name>/eval_v2/<split>.raw.jsonl` для dev, test_a, test_b і test_c у форматі `{"id", "spans": [[start, end, "КАТЕГОРІЯ"], …]}`.
 
 ## Числа для порівняння (метод 2 = фінальна модель, на синтетиці)

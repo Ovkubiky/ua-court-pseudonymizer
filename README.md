@@ -216,7 +216,7 @@ The inflected lexicon is automatic (pymorphy3), not manually reviewed like
 - Clear-text surname-only or first-name-only names are not fully detected.
 
 Enhanced exploratory analysis: [`notebooks/enhanced_eda.ipynb`](notebooks/enhanced_eda.ipynb).
-Data quality report: [`docs/data-quality.md`](docs/data-quality.md) (written for v1).
+Data quality report: [`docs/data/data-quality.md`](docs/data/data-quality.md) (written for v1).
 
 ## Models
 
@@ -243,7 +243,8 @@ Results in [`docs/baselines/ner.md`](docs/baselines/ner.md).
 
 CPU inference on the official test: 21 min, 1.7 GB RSS.
 
-The trained weights are **not** in git. The published checkpoint is
+The trained weights are **not** in git. The published checkpoint is this round-1 model (v1 data), not the
+final system:
 [`ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`](https://huggingface.co/ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer):
 
 ```bash
@@ -283,7 +284,7 @@ python scripts/hybrid_eval.py ablation --truth data/synthetic/dev.jsonl --raw de
 
 ### Round 2: atypical names and existing models
 
-Plan, systems and protocol: [`docs/experiments-round2.md`](docs/experiments-round2.md).
+Plan, systems and protocol: [`docs/round2/experiments-round2.md`](docs/round2/experiments-round2.md).
 
 - `scripts/build_atypical.py` builds `test_c` as minimal pairs with `test_a`: in each variant exactly one person is
   rewritten with one hard name shape (double surname / first name, apostrophe, homonym / indeclinable / foreign
@@ -295,6 +296,28 @@ Plan, systems and protocol: [`docs/experiments-round2.md`](docs/experiments-roun
   on our data (environment: `requirements-external.txt`);
 - `scripts/vast_experiments.sh` runs all of it, plus XLM-R v1 / v2, on one GPU (it replaces `vast_train.sh`, which
   lacked the organizers' `data/evaluate.py` needed for dev epoch selection).
+
+Results: methods 1 / 2 / 2B on every internal set in [`docs/results/compare_methods.md`](docs/results/compare_methods.md),
+external models in [`docs/results/external_models.md`](docs/results/external_models.md), hybrid-layer ablation in
+[`docs/results/hybrid_ablation.md`](docs/results/hybrid_ablation.md), mention linking in
+[`docs/results/linking.md`](docs/results/linking.md).
+
+### Final system
+
+XLM-R base trained on synthetic v2 + hybrid layer + mention linking (`scripts/pseudonyms.py`). The choice was fixed
+before the official test was scored, once. Details: [`docs/results/final_official.md`](docs/results/final_official.md).
+
+| Official test | Round 1 (XLM-R v1) | Final system |
+|---|---:|---:|
+| Relaxed macro F1 | 0.748 | **0.815** |
+| Strict macro F1 | 0.663 | 0.715 |
+| Deanonymization risk | 0.154 | 0.116 |
+| Consistency B³ F1 | 0.819 | 0.993 |
+| ОСОБА / АДРЕСА / НОМЕР / ІНФОРМАЦІЯ F1 | 0.960 / 0.611 / 0.843 / 0.579 | 0.976 / 0.758 / 0.873 / 0.654 |
+| CPU time, peak RSS (limit 2 h, 8 GB) | 20.8 min, 1.69 GB | 2.4 min, 1.54 GB |
+
+The two timings come from different machines. The final checkpoint (`baselines/ner_xlm_roberta_v2/selected`) is not
+published: it is on one team member's laptop only.
 
 ## Setup
 
@@ -341,7 +364,7 @@ python scripts/build_enhanced_eda.py
 python scripts/build_quality_report.py
 ```
 
-## Current Implementation Status
+## Status
 
 Done:
 
@@ -349,26 +372,28 @@ Done:
 - synthetic data v1 and v2 (larger name lexicon, mined addresses, more formats);
 - case and gender rules, clear-text name labelling, address-region handling;
 - self-check against `data/evaluate.py`, split and name-pool separation checks;
-- manual review of 20 dev documents ([`docs/manual-review.md`](docs/manual-review.md));
+- manual review of 20 dev documents ([`docs/data/manual-review.md`](docs/data/manual-review.md));
 - regex baseline;
 - neural NER baseline (XLM-R base, v1 data): official relaxed F1 0.748;
 - hybrid layer: rules for structured PII and span-boundary repair;
 - CPU / RAM / time check of the neural baseline (21 min, 1.7 GB).
 
-- round 2 code: atypical-name test set, slice evaluation, external baselines (zero-shot + fine-tuned).
+- round 2: atypical-name test set (`test_c`), synthetic v3, slice evaluation with bootstrap intervals;
+- XLM-R trained on v1, v2 and v3; hybrid-layer ablation; person-mention linking;
+- external models: GLiNER-PII, OpenAI Privacy Filter, pii-ua (zero-shot) and fine-tuned GLiNER;
+- final system on the official test, single run: relaxed F1 0.815 ([Final system](#final-system));
+- cosine similarity of the gold pseudonymization: 0.836 ([`docs/results/cosine.md`](docs/results/cosine.md));
+- final presentation.
 
-Next:
+Not done:
 
-- run `scripts/vast_experiments.sh` and fill the results of [`docs/experiments-round2.md`](docs/experiments-round2.md);
-- retrain XLM-R on v2 data; compare v1-trained vs v2-trained on both internal test versions;
-- hybrid ablation on dev / test_a / test_b with the new model;
-- person-mention linking (`Петренко О.О.` ↔ `Петренка Олега Олеговича`) to cut
-  deanonymization risk and raise consistency;
-- cosine-similarity evaluation (`data/evaluate.py --cosine`);
+- cosine similarity of the final system: its predictions (`preds/final/official.jsonl`) are not in git;
+- publishing the final v2 checkpoint;
 - a single CLI + Docker image with the model inside (offline);
-- public NER datasets / other models (`uk_ner_web_trf_13class`, spaCy, Stanza) as comparisons;
-- choose an open licence and add a `LICENSE` file;
-- final submission and presentation.
+- fine-tuning OpenAI Privacy Filter (needs a GPU with about 96 GB);
+- other Ukrainian NER models (`uk_ner_web_trf_13class`, spaCy, Stanza) as comparisons;
+- updating `docs/data/data-quality.md` for v2 (it describes v1);
+- an open licence and a `LICENSE` file.
 
 ## Evaluation
 
@@ -383,6 +408,9 @@ from `data/evaluate.py`:
 python data/evaluate.py data/test/court_cases.jsonl submission.jsonl [--cosine]
 ```
 
+`--cosine` needs `sentence-transformers`. A higher cosine is not always better: a missed span leaves its sentence
+unchanged and raises it, so read it together with deanonymization risk ([`docs/results/cosine.md`](docs/results/cosine.md)).
+
 ## Anti-Leakage Rules
 
 - Never use official-test `annotations` or `pseudonymized` text for training, rule design or tuning.
@@ -393,31 +421,22 @@ python data/evaluate.py data/test/court_cases.jsonl submission.jsonl [--cosine]
 
 ## Repository Layout
 
-| Path | Purpose |
-|---|---|
-| `docs/DECISION_LOG.md` | Decisions, experiments, and synthetic-data methodology |
-| `docs/data-quality.md`, `docs/manual-review.md` | Synthetic-data quality report and manual review |
-| `docs/baselines/` | Regex and NER baseline reports |
-| `docs/presentation-notes.md` | Interim presentation facts and slide outline |
-| `notebooks/data_stats.ipynb` | Exploratory data analysis |
-| `notebooks/generate_data.ipynb` | Synthetic training-data pipeline (`DATA_VERSION` 1 / 2) |
-| `notebooks/synth_utils.py` | Generation and name-inflection logic |
-| `notebooks/resources/name_declensions.csv` | Reviewed Ukrainian name forms (v1 + v2) |
-| `notebooks/resources/name_lexicon.csv`, `streets.csv`, `settlements.csv` | v2 resources, built by `scripts/build_resources.py` (not in git) |
-| `notebooks/case_eval/` | Real-name gold set and Lapa comparison |
-| `notebooks/review_app.py` | Local manual-review application |
-| `scripts/build_resources.py` | Builds the v2 resources |
-| `scripts/regex_baseline.py` | Regex baseline |
-| `scripts/ner_baseline.py` | XLM-R training / inference / evaluation |
-| `scripts/hybrid.py`, `scripts/hybrid_eval.py` | Hybrid layer and its evaluation |
-| `scripts/verify_synthetic_data.py` | Structural and anti-leakage checks |
-| `scripts/build_atypical.py`, `scripts/slice_eval.py` | Atypical-name test set and per-slice evaluation |
-| `scripts/external_models.py`, `gliner_finetune.py`, `opf_data.py` | Existing models as baselines (zero-shot / fine-tuned) |
-| `scripts/pseudonyms.py` | Pseudonym assignment shared by all systems |
-| `scripts/vast_experiments.sh` | All round-2 GPU experiments in one run |
-| `scripts/vast_train.sh` | One-command GPU training and artifact upload (vast.ai) |
-| `tests/` | Unit tests for the hybrid layer and NER baseline (`python -m pytest -q tests`) |
-| `data/evaluate.py` | Official task evaluator (not in git) |
+```text
+docs/                 documentation; index in docs/README.md
+  presentation.pdf    final presentation
+  overview/           project status, presentation notes
+  data/               synthetic-data decisions, quality report, manual review
+  baselines/          round 1 reports (regex, XLM-R)
+  round2/             round 2 protocol and walkthrough
+  results/            result tables, final system first
+notebooks/            EDA and synthetic-data generation (generate_data.ipynb, synth_utils.py)
+  resources/          reviewed name forms; v2 resources are built by scripts/build_resources.py (not in git)
+  case_eval/          real-name gold set for the name-case rules
+  review_app.py       local manual-review app
+scripts/              data, systems, evaluation, GPU runs; index in scripts/README.md
+tests/                unit tests (python -m pytest -q tests)
+data/                 official test, corpus, evaluate.py, synthetic splits (not in git, see «Getting the Data»)
+```
 
 ## License
 

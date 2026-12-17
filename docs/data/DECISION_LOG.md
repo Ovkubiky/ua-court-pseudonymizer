@@ -128,14 +128,13 @@ dictionary and a postal address base, and the v1 model's recall there was 0.47 (
 
 v1 output is kept for comparison; both versions are in the HF artifacts repo.
 
-## Known limitations and next steps
+## Known limitations
 
 - **Unsure cases.** About 25% of name gaps are unsure and default to the nominative.
 - **Gender** is taken from context for about 40% of persons; the rest get a random gender. This sometimes produces mismatches like «Мельник Олена … звернувся».
-- **Small lists.** There are about 24 first names and 32 surnames per gender, and 15 streets. Next: use `lang-uk/name_freq_dict_uk`.
+- **Small lists** (v1 only): about 24 first names and 32 surnames per gender, and 15 streets. v2 replaced them with `lang-uk/name_freq_dict_uk` and mined streets (Stage 5).
 - **Unusual clear-text names** (surname only, or first name without patronymic) are not detected.
-- **Next:**
-  - manual review of 15–20 dev documents (in progress);
-  - a baseline NER (`xlm-roberta-base` or `uk_ner_web_trf_base`);
-  - an ablation: all names in the nominative vs rule-based cases;
-  - deciding whether a stronger LLM is worth testing on the gold set (cost estimate: about $1–2 for the gold set).
+
+What happened after this log: manual review of 20 dev documents (`docs/data/manual-review.md`), the XLM-R baseline
+(`docs/baselines/ner.md`), round 2 and the final system (README, «Status»). The repository
+has no results for the ablation «all names in the nominative vs rule-based cases» or for a stronger LLM on the gold set.

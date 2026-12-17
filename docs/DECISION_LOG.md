@@ -22,7 +22,7 @@ python -m venv .venv
 .venv\Scripts\python -m ipykernel install --user --name nlp-anonymization --display-name "Python (nlp-anonymization)"
 ```
 
-The organizers' data is not in git. Put it under `data/`: `data/train/2024-court-decisions.parquet`, `data/test/court_cases.jsonl` and `data/evaluate.py`. Then run `generate_data.ipynb`. It reuses `data/synthetic/splits.csv` if that file exists and writes `data/synthetic/{train,dev,test_a,test_b}.jsonl` in about 20 s.
+The official test and training corpus are not in git. Put it under `data/`: `data/train/2024-court-decisions.parquet`, `data/test/court_cases.jsonl` and `data/evaluate.py`. Then run `generate_data.ipynb`. It reuses `data/synthetic/splits.csv` if that file exists and writes `data/synthetic/{train,dev,test_a,test_b}.jsonl` in about 20 s.
 
 ## Stage 1: Look at the data (`data_stats.ipynb`)
 
@@ -35,7 +35,7 @@ The organizers' data is not in git. Put it under `data/`: `data/train/2024-court
 Findings that shaped the data:
 - **Persons change form.** 48% of test persons appear in 2–5 surface forms within one document: different grammatical cases, full name vs initials.
 - **`ІНФОРМАЦІЯ` and `НОМЕР` mix subtypes.** `ІНФОРМАЦІЯ` is mostly birth dates (49%) and unit/institution names (24%). `НОМЕР` covers phones, tax IDs (ІПН), plates, IBANs and more.
-- **Real names are left in clear text.** In 64% of train documents, judges, clerks and lawyers are named openly. The task requires anonymizing every natural person, so these names must be labelled too.
+- **Real names are left in clear text.** In 64% of train documents, judges, clerks and lawyers are named openly. The goal is to anonymize every natural person, so these names must be labelled too.
 - **The official test is small.** 168 `ІНФОРМАЦІЯ` mentions give a ±7 pp confidence interval, which is too coarse for per-subtype conclusions.
 
 **Decisions:**

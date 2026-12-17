@@ -11,7 +11,7 @@
 # VERSIONS="v2" to skip the v1 run.
 set -euo pipefail
 
-REPO=${HF_REPO:-ovkubiky/ua-court-pseudonymizer-artifacts}
+REPO=${HF_REPO:-ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts}
 VERSIONS=${VERSIONS:-"v2 v1"}
 : "${HF_TOKEN:?set HF_TOKEN (write token) first}"
 

@@ -15,7 +15,7 @@ Three independent steps (each can be switched off for ablations):
 3. ``merge``  - a rule span replaces overlapping model spans of the same category (its boundaries are exact);
                 for a different category the rule wins unless the model span is ОСОБА.
 
-Every rule was designed from the task description and the synthetic train / dev data only; the official test is
+Every rule was designed from the PII definitions and the synthetic train / dev data only; the official test is
 never used to choose or tune them.
 """
 from __future__ import annotations

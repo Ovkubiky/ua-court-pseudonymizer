@@ -90,7 +90,7 @@ The official test fields are:
 - `annotations`: character-level PII spans;
 - `annotations_by_pseudonym`: the same annotations grouped by pseudonym.
 
-The file `data/evaluate.py` implements the task's official scoring:
+The file `data/evaluate.py` implements the official scoring:
 
 - NER relaxed macro F1;
 - NER strict macro F1;
@@ -105,12 +105,12 @@ Evaluate on `data/test/court_cases.jsonl` only.
 
 ### Training data
 
-The organizer-provided court corpus is `data/train/2024-court-decisions.parquet`. It
+The court corpus is `data/train/2024-court-decisions.parquet`. It
 contains 44,758 deduplicated Ukrainian court decisions from 2024. The texts contain
 placeholders instead of PII, for example `ОСОБА_1`, `АДРЕСА_2`, and `НОМЕР_1`. It is
 converted into labelled synthetic data by `notebooks/generate_data.ipynb`.
 
-The public NER datasets proposed in the task description (NER-UK 2.0, Ukr-Synth,
+The public NER datasets (NER-UK 2.0, Ukr-Synth,
 Polyglot-NER, WikiAnn) are not used yet.
 
 ### External resources
@@ -127,21 +127,21 @@ that are not in our dev / test splits.
 
 Git holds code, hand-made resources and documentation only. Everything that a command can regenerate
 (synthetic data, generator resources, predictions, model checkpoints) lives in the private HF dataset repo
-[`ovkubiky/ua-court-pseudonymizer-artifacts`](https://huggingface.co/datasets/ovkubiky/ua-court-pseudonymizer-artifacts):
+[`ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts`](https://huggingface.co/datasets/ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts):
 
 ```bash
 hf auth login
-hf download ovkubiky/ua-court-pseudonymizer-artifacts --repo-type dataset --local-dir artifacts
+hf download ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts --repo-type dataset --local-dir artifacts
 mkdir -p data/synthetic data/synthetic_v1
 cp artifacts/synthetic/v2/* data/synthetic/ && cp artifacts/synthetic/v1/* data/synthetic_v1/
 cp artifacts/resources/*.csv notebooks/resources/
 ```
 
 Upload new checkpoints / predictions to `models/<name>/` and `preds/<name>/` of the same repo.
-The official test and the organizers' parquet are not stored there; get them from the organizers:
+The official test and the court-decision parquet are not stored there; download them from the source dataset folder:
 
 ```bash
-# organizer files (Google Drive folder from the task description)
+# test set, evaluator and training corpus (Google Drive folder)
 uvx gdown --folder "https://drive.google.com/drive/folders/1T7Ub_6xuS5zwP5LioX745dnfQ5JrGkEg" -O data
 # name dictionary for the v2 generator
 git clone --depth 1 https://github.com/lang-uk/name_freq_dict_uk data/external/name_freq_dict_uk
@@ -243,8 +243,14 @@ Results in [`docs/baselines/ner.md`](docs/baselines/ner.md).
 
 CPU inference on the official test: 21 min, 1.7 GB RSS.
 
-The trained weights are **not** in git. Checkpoints go to `models/` of the HF artifacts repo;
-place the selected one in `baselines/ner_xlm_roberta/selected/` (or pass `--checkpoint`).
+The trained weights are **not** in git. The published checkpoint is
+[`ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`](https://huggingface.co/ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer):
+
+```bash
+hf download ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer --local-dir baselines/ner_xlm_roberta/selected
+```
+
+Other checkpoints go to `models/` of the HF artifacts repo. Pass `--checkpoint` to use a different directory.
 
 ### Hybrid layer
 
@@ -409,10 +415,12 @@ python data/evaluate.py data/test/court_cases.jsonl submission.jsonl [--cosine]
 | `scripts/external_models.py`, `gliner_finetune.py`, `opf_data.py` | Existing models as baselines (zero-shot / fine-tuned) |
 | `scripts/pseudonyms.py` | Pseudonym assignment shared by all systems |
 | `scripts/vast_experiments.sh` | All round-2 GPU experiments in one run |
+| `scripts/vast_train.sh` | One-command GPU training and artifact upload (vast.ai) |
+| `tests/` | Unit tests for the hybrid layer and NER baseline (`python -m pytest -q tests`) |
 | `data/evaluate.py` | Official task evaluator (not in git) |
 
 ## License
 
-No licence has been chosen yet; the task requires publishing the solution under an open
+No licence has been chosen yet; the solution is to be published under an open
 licence, so a `LICENSE` file must be added before the final release. Note that
 `lang-uk/name_freq_dict_uk` is GPL-3.0 and dataset licences must be listed in the release.

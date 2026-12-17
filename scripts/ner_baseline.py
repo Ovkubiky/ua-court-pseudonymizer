@@ -1,4 +1,10 @@
-"""First pretrained neural NER baseline for Ukrainian court PII."""
+"""XLM-RoBERTa token-classification model for Ukrainian court PII: training, inference and evaluation.
+
+    python scripts/ner_baseline.py train  --data-dir data/synthetic --output-dir baselines/ner_xlm_roberta_v2
+    python scripts/ner_baseline.py infer  --split dev --output preds/dev.jsonl [--checkpoint DIR_OR_HF_ID]
+    python scripts/ner_baseline.py infer  --input my_docs.jsonl --output preds/my_docs.jsonl
+    python scripts/ner_baseline.py evaluate --split dev --predictions preds/dev.jsonl --output preds/dev.metrics.json
+"""
 
 from __future__ import annotations
 
@@ -25,6 +31,7 @@ from pseudonyms import SURNAME_MAP, assign_pseudonyms, normalized_surface, perso
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_ID = "FacebookAI/xlm-roberta-base"
+PUBLISHED_CHECKPOINT = "ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer"
 CATEGORIES = ("ОСОБА", "АДРЕСА", "НОМЕР", "ІНФОРМАЦІЯ")
 LABELS = ["O"]
 for category in CATEGORIES:
@@ -396,6 +403,18 @@ def train(args: argparse.Namespace) -> None:
                      ensure_ascii=False))
 
 
+def resolve_checkpoint(value: str) -> str:
+    """A local checkpoint directory (absolute, or relative to the repo root) or a Hugging Face model ID."""
+    path = Path(value)
+    if path.is_absolute():
+        return str(path)
+    if (ROOT / path).exists():
+        return str(ROOT / path)
+    if path.exists():
+        return str(path.resolve())
+    return value
+
+
 def infer(args: argparse.Namespace) -> None:
     data_dir = args.data_dir if args.data_dir.is_absolute() else ROOT / args.data_dir
     split_paths = {
@@ -406,14 +425,15 @@ def infer(args: argparse.Namespace) -> None:
         "test_c": data_dir / "test_c.jsonl",
         "official": ROOT / "data" / "test" / "court_cases.jsonl",
     }
-    if args.split not in split_paths:
-        raise AssertionError(f"Unknown split: {args.split}")
-    truth_path = split_paths[args.split]
-    rows = load_jsonl(truth_path)
-    validate_rows(rows, truth_path, require_annotations=args.split != "official")
-    checkpoint = args.checkpoint
-    if not checkpoint.is_absolute():
-        checkpoint = ROOT / checkpoint
+    if args.input is not None:
+        truth_path = args.input if args.input.is_absolute() else Path.cwd() / args.input
+        rows = load_jsonl(truth_path)
+        validate_rows(rows, truth_path, require_annotations=False)
+    else:
+        truth_path = split_paths[args.split]
+        rows = load_jsonl(truth_path)
+        validate_rows(rows, truth_path, require_annotations=args.split != "official")
+    checkpoint = resolve_checkpoint(args.checkpoint)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint, use_fast=True, local_files_only=args.offline)
     model = AutoModelForTokenClassification.from_pretrained(checkpoint, local_files_only=args.offline)
     device = torch.device("cpu") if args.cpu else pick_device(args.device)
@@ -436,7 +456,8 @@ def infer(args: argparse.Namespace) -> None:
         write_jsonl(args.raw_output if args.raw_output.is_absolute() else ROOT / args.raw_output, raw)
     print(json.dumps({
         "hybrid": args.hybrid,
-        "split": args.split,
+        "split": args.split or str(truth_path),
+        "checkpoint": str(checkpoint),
         "document_count": len(predictions),
         "output": str(output),
         "device": str(device),
@@ -512,9 +533,13 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.add_argument("--log-every", type=int, default=0)
     train_parser.set_defaults(func=train)
 
-    infer_parser = subparsers.add_parser("infer", help="Write JSONL predictions for a split")
-    infer_parser.add_argument("--split", choices=("train", "dev", "test_a", "test_b", "test_c", "official"), required=True)
-    infer_parser.add_argument("--checkpoint", type=Path, default=Path("baselines/ner_xlm_roberta/selected"))
+    infer_parser = subparsers.add_parser("infer", help="Write JSONL predictions for a split or an input file")
+    source = infer_parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--split", choices=("train", "dev", "test_a", "test_b", "test_c", "official"))
+    source.add_argument("--input", type=Path, help="any JSONL file with `id` and `original` fields")
+    infer_parser.add_argument("--checkpoint", default="baselines/ner_xlm_roberta_v2/selected",
+                              help="local checkpoint directory (default: %(default)s) or a Hugging Face model ID, "
+                                   f"e.g. the published round-1 model {PUBLISHED_CHECKPOINT}")
     infer_parser.add_argument("--output", type=Path, required=True)
     infer_parser.add_argument("--max-length", type=int, default=256)
     infer_parser.add_argument("--stride", type=int, default=128)

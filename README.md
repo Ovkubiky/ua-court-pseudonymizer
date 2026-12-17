@@ -1,418 +1,238 @@
 # Ukrainian Court-Decision Pseudonymizer
 
-## Project Goal
+A local, CPU-only pseudonymizer for Ukrainian court decisions. It finds personal data of natural persons and
+replaces every mention of the same entity within a decision with one deterministic code: `ОСОБА_1`, `АДРЕСА_1`,
+`НОМЕР_1` or `ІНФОРМАЦІЯ_1`.
 
-This project builds a local pseudonymizer for Ukrainian court decisions. It identifies
-personal data and replaces every occurrence of the same real entity with a deterministic
-code in the form `ОСОБА_1`, `АДРЕСА_1`, `НОМЕР_1`, or `ІНФОРМАЦІЯ_1`.
+The system is an XLM-RoBERTa token classifier trained on synthetic labelled court decisions. A rule-based hybrid
+layer sits on top of it, and a person-mention linker makes sure that `Петренко О.О.` and `Петренка Олега Олеговича`
+get the same pseudonym.
 
-The project is motivated by the conflict between public access to court decisions and
-the need to remove personal data before publication. The solution must preserve useful
-court information while masking every identifying detail of natural persons.
+**Model:** [`ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`](https://huggingface.co/ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer) on the Hugging Face Hub.
 
-## Scope
+| Category | What it covers |
+|---|---|
+| `ОСОБА` | names of natural persons, in any case and surface form (`Прізвище І.П.`, `Ім'я Прізвище`, …) |
+| `АДРЕСА` | residential or registration addresses |
+| `НОМЕР` | РНОКПП / ІПН, passport and ID-card numbers, phones, IBANs, licence plates, military-unit numbers |
+| `ІНФОРМАЦІЯ` | birth / death dates, e-mails, URLs, nicknames, unit and institution names |
 
-### In scope
+Judges, public officials, court numbers, case numbers and legal-entity identifiers are **not** personal data and are
+kept.
 
-- Ukrainian court-decision text.
-- Four PII categories:
-  - `ОСОБА_*`: a natural person's name.
-  - `АДРЕСА_*`: a residential or registration address.
-  - `НОМЕР_*`: identifiers tied to a natural person, such as an РНОКПП/IPН, passport,
-    ID-card number, phone number, IBAN, license plate, or military-unit identifier.
-  - `ІНФОРМАЦІЯ_*`: birth or death dates, email addresses, URLs, social-network
-    nicknames, and military-unit or institution names.
-- Deterministic replacement within one decision.
-- Open models and libraries only.
-- Fully local CPU inference.
-- Offline execution after setup.
-- Deployment and execution within 8 GB RAM and a 2-hour limit for the 240-document
-  official test set.
+## Results
 
-### Out of scope
+On the 240-document annotated test set (`data/test/court_cases.jsonl`), scored once with `data/evaluate.py` after
+all modelling choices were fixed:
 
-- Cloud or paid inference APIs.
-- Scraping or publishing data from the Unified State Register of Court Decisions.
-- Automatic anonymization of information that is not personal data.
-- Court numbers, cadastral numbers, government-account numbers, contracts, and
-  institution identifiers when they do not identify a natural person.
-- The public names of judges or public officials that the project must not remove.
+| System | Relaxed macro F1 | Strict macro F1 | Deanonymization risk ↓ | Consistency B³ F1 |
+|---|---:|---:|---:|---:|
+| Regex baseline | 0.485* | – | – | – |
+| XLM-R trained on synthetic v1 | 0.748 | 0.663 | 0.154 | 0.819 |
+| **XLM-R trained on v2 + hybrid layer + linking (final)** | **0.815** | **0.715** | **0.116** | **0.993** |
 
-## Problem Formulation
+\* exploratory: the regex rules were compared on this test set.
+
+Final system per category (relaxed F1): ОСОБА 0.976, АДРЕСА 0.758, НОМЕР 0.873, ІНФОРМАЦІЯ 0.654.
+CPU inference on all 240 documents: 2.4 min and 1.54 GB peak RSS, well inside the 2-hour / 8 GB budget.
+
+The table below compares against existing PII models on our internal synthetic test (`test_a`, relaxed macro F1).
+Thresholds and category mappings were chosen on dev:
+
+| System | test_a |
+|---|---:|
+| **Ours: XLM-R v2 + hybrid** | **0.964** |
+| knowledgator GLiNER-PII base, fine-tuned on our data | 0.775 |
+| `illia-dagil/pii-ua` | 0.666 |
+| knowledgator GLiNER-PII large, zero-shot | 0.280 |
+| OpenAI Privacy Filter, zero-shot | 0.257 |
+
+Full tables: [`docs/results/`](docs/results/). They include the atypical-name evaluation (double surnames, Latin
+script, uppercase, surname-only, … with 95% CIs), the hybrid-layer ablation and the linking ablation.
+
+## How it works
 
 ```text
-Court decision text
-        |
-        v
-Personal-data recognizer
-        |
-        v
-Character spans + PII category + entity pseudonym
-        |
-        v
-Pseudonymized text
+2024 court corpus (44,758 decisions; PII already replaced by placeholders ОСОБА_1, АДРЕСА_2, …)
+   │  notebooks/generate_data.ipynb: fill placeholders with fictional values, inflect names by case
+   │  and gender (pymorphy3 + context rules), generate valid IBANs / РНОКПП, write character offsets
+   ▼
+synthetic labelled data: train 4,895 · dev 300 · test_a 526 · test_b 377 · test_c 1,482 docs
+   │  scripts/ner_baseline.py train: FacebookAI/xlm-roberta-base + BIO head, 256-token windows, stride 128
+   ▼
+model spans
+   │  scripts/hybrid.py: span-boundary repair + high-precision rules (IBAN mod-97, РНОКПП checksum,
+   │  phones, passports, plates, e-mails, birth dates, …)
+   ▼
+final spans
+   │  scripts/pseudonyms.py: link mentions of the same person, assign ОСОБА_1, АДРЕСА_1, …
+   ▼
+JSONL: {"id": ..., "annotations": [{"start": 19, "end": 42, "pseudonym": "ОСОБА_1"}, ...]}
 ```
 
-The recognizer receives the `original` field of a court decision and returns character
-offsets in JSON Lines format:
+## Repository structure
 
-```json
-{
-  "id": 116075957,
-  "annotations": [
-    {
-      "start": 19,
-      "end": 42,
-      "pseudonym": "ОСОБА_1"
-    }
-  ]
-}
+| Path | Purpose |
+|---|---|
+| **Data** | |
+| `notebooks/generate_data.ipynb` | Synthetic data pipeline: splits → generation → checks (`DATA_VERSION` 1 / 2) |
+| `notebooks/synth_utils.py` | Generation logic: case and gender rules, name inflection, value generators |
+| `notebooks/resources/name_declensions.csv` | Manually reviewed Ukrainian name forms |
+| `scripts/build_resources.py` | Builds the v2 generator resources (name lexicon, streets, settlements) |
+| `scripts/verify_synthetic_data.py` | Offset, overlap, split-separation and name-pool anti-leakage checks |
+| `scripts/build_atypical.py` | Builds `test_c`: minimal pairs with `test_a`, one atypical name per document |
+| `scripts/build_train_hard.py` | Builds train v3 (v2 + 15% atypical names) |
+| `notebooks/data_stats.ipynb`, `notebooks/enhanced_eda.ipynb` | Exploratory data analysis |
+| **Models** | |
+| `scripts/ner_baseline.py` | XLM-R training, inference and evaluation (CLI: `train` / `infer` / `evaluate`) |
+| `scripts/hybrid.py` | Hybrid layer: boundary repair, rules and merging |
+| `scripts/pseudonyms.py` | Pseudonym assignment and person-mention linking, shared by all systems |
+| `scripts/regex_baseline.py` | Regex + dictionary baseline |
+| `scripts/external_models.py`, `gliner_finetune.py`, `opf_data.py` | Existing PII models, zero-shot and fine-tuned |
+| **Evaluation** | |
+| `scripts/hybrid_eval.py`, `hybrid_ablation.py`, `link_eval.py` | Rule precision, hybrid ablation, linking ablation |
+| `scripts/slice_eval.py`, `compare_methods.py`, `ext_table.py` | Per-slice / paired atypical-name evaluation and result tables |
+| `scripts/vast_experiments.sh`, `vast_sync.sh` | Runs all GPU experiments on one rented machine |
+| `tests/` | Unit tests (pytest) |
+| `docs/DECISION_LOG.md` | Design decisions and synthetic-data methodology |
+| `docs/experiments-round2.md` | Experiment questions, systems and protocol |
+| `docs/results/`, `docs/baselines/` | Result tables |
+| `docs/data-quality.md`, `docs/manual-review.md` | Synthetic-data quality report (v1) and manual review of 20 documents |
+
+## Installation
+
+Requires Python 3.12. GPU is optional: it is needed for training in reasonable time, while inference runs on CPU.
+
+```bash
+git clone https://github.com/Ovkubiky/ua-court-pseudonymizer.git
+cd ua-court-pseudonymizer
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m pytest -q tests                             # sanity check, no data needed
 ```
+
+The notebooks use a kernel named `nlp-anonymization`; register it once with
+`python -m ipykernel install --user --name nlp-anonymization --display-name "Python (nlp-anonymization)"`.
+The external-model baselines need a separate environment because they require `transformers>=5`:
+`python -m venv .venv-ext && .venv-ext/bin/pip install -r requirements-external.txt`.
 
 ## Data
 
-### Official test data
+Datasets are not stored in git. All files go under `data/`, which is ignored by git.
 
-`data/test/court_cases.jsonl` contains 240 annotated decisions. It has:
-
-- 3,685 annotated entities;
-- 2,837 `ОСОБА_*` entities;
-- 447 `НОМЕР_*` entities;
-- 233 `АДРЕСА_*` entities;
-- 168 `ІНФОРМАЦІЯ_*` entities;
-- 864 unique persons.
-
-The official test fields are:
-
-- `id`: the Unified State Register case identifier;
-- `pseudonymized`: a version from the register;
-- `original`: a synthetic imitation of the original text;
-- `annotations`: character-level PII spans;
-- `annotations_by_pseudonym`: the same annotations grouped by pseudonym.
-
-The file `data/evaluate.py` implements the task's official scoring:
-
-- NER relaxed macro F1;
-- NER strict macro F1;
-- deanonymization risk by name;
-- consistency B3 F1;
-- optional cosine similarity.
-
-The `pseudonymized` and `annotations` fields must remain test-only. They must never be
-used for model training or parameter selection.
-
-Evaluate on `data/test/court_cases.jsonl` only.
-
-### Training data
-
-The organizer-provided court corpus is `data/train/2024-court-decisions.parquet`. It
-contains 44,758 deduplicated Ukrainian court decisions from 2024. The texts contain
-placeholders instead of PII, for example `ОСОБА_1`, `АДРЕСА_2`, and `НОМЕР_1`. It is
-converted into labelled synthetic data by `notebooks/generate_data.ipynb`.
-
-The public NER datasets proposed in the task description (NER-UK 2.0, Ukr-Synth,
-Polyglot-NER, WikiAnn) are not used yet.
-
-### External resources
-
-| Resource | Used for | Licence |
+| Data | Source | Location |
 |---|---|---|
-| [`lang-uk/name_freq_dict_uk`](https://github.com/lang-uk/name_freq_dict_uk) | first names, patronymics and surnames of the v2 generator | GPL-3.0 |
-| clear-text organisation / court addresses in the training corpus | street and settlement names of the v2 generator | — |
-
-Only street and settlement *names* are mined, never full addresses, and only from documents
-that are not in our dev / test splits.
-
-## Getting the Data
-
-Git holds code, hand-made resources and documentation only. Everything that a command can regenerate
-(synthetic data, generator resources, predictions, model checkpoints) lives in the private HF dataset repo
-[`ovkubiky/ua-court-pseudonymizer-artifacts`](https://huggingface.co/datasets/ovkubiky/ua-court-pseudonymizer-artifacts):
+| Test set (240 annotated decisions), evaluator, 2024 court corpus | [Google Drive folder](https://drive.google.com/drive/folders/1T7Ub_6xuS5zwP5LioX745dnfQ5JrGkEg) | `data/test/court_cases.jsonl`, `data/evaluate.py`, `data/train/2024-court-decisions.parquet` |
+| Ukrainian name frequency dictionary (GPL-3.0) | [lang-uk/name_freq_dict_uk](https://github.com/lang-uk/name_freq_dict_uk) | `data/external/name_freq_dict_uk/` |
+| Generated synthetic splits and generator resources | [HF dataset `ua-court-pseudonymizer-artifacts`](https://huggingface.co/datasets/ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts), or regenerate (see below) | `data/synthetic/`, `notebooks/resources/` |
 
 ```bash
-hf auth login
-hf download ovkubiky/ua-court-pseudonymizer-artifacts --repo-type dataset --local-dir artifacts
+pip install gdown huggingface_hub
+gdown --folder "https://drive.google.com/drive/folders/1T7Ub_6xuS5zwP5LioX745dnfQ5JrGkEg" -O data
+git clone --depth 1 https://github.com/lang-uk/name_freq_dict_uk data/external/name_freq_dict_uk
+
+# optional: pre-built synthetic data instead of regenerating it
+hf download ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts --repo-type dataset --local-dir artifacts
 mkdir -p data/synthetic data/synthetic_v1
 cp artifacts/synthetic/v2/* data/synthetic/ && cp artifacts/synthetic/v1/* data/synthetic_v1/
 cp artifacts/resources/*.csv notebooks/resources/
 ```
 
-Upload new checkpoints / predictions to `models/<name>/` and `preds/<name>/` of the same repo.
-The official test and the organizers' parquet are not stored there; get them from the organizers:
+Input format: one JSON object per line with `id` and `original` (the decision text). Synthetic and test files also
+carry `annotations` (`start`, `end`, `entity`, `pseudonym`, character offsets into `original`).
+
+## How to run
+
+### Pseudonymize documents with the trained model
 
 ```bash
-# organizer files (Google Drive folder from the task description)
-uvx gdown --folder "https://drive.google.com/drive/folders/1T7Ub_6xuS5zwP5LioX745dnfQ5JrGkEg" -O data
-# name dictionary for the v2 generator
-git clone --depth 1 https://github.com/lang-uk/name_freq_dict_uk data/external/name_freq_dict_uk
+# any JSONL with `id` and `original`; the model is downloaded from the Hugging Face Hub
+python scripts/ner_baseline.py infer --input my_docs.jsonl --output preds/my_docs.jsonl --cpu
 ```
 
-Expected layout:
+`--checkpoint` accepts a local directory or a Hub model ID (default: the published model). `--no-hybrid` switches off
+the rule layer. `--offline` uses only locally cached files.
 
-```text
-data/train/2024-court-decisions.parquet
-data/test/court_cases.jsonl
-data/evaluate.py
-data/sample_submission.jsonl
-data/external/name_freq_dict_uk/
-```
+### Full pipeline
 
-## Synthetic Data Generation
-
-`notebooks/generate_data.ipynb` creates (document IDs fixed by `data/synthetic/splits.csv`):
-
-| Dataset | Documents | Purpose |
-|---|---:|---|
-| `train` | 4,895 | Model training |
-| `dev` | 300 | Checkpoint selection, rule design, manual inspection |
-| `test_a` | 526 | Internal stratified test set |
-| `test_b` | 377 | Rare-subtype test set |
-
-Generation is deterministic: each document is seeded by its ID, so the same code produces
-the same files byte for byte. The pipeline:
-
-1. fills placeholders with fictional names and values;
-2. applies case and gender rules to Ukrainian person names (`pymorphy3` + context rules);
-3. labels clear-text names that remain in the original training data;
-4. generates valid dates, IBANs (mod-97), РНОКПП (checksum), addresses, and IDs;
-5. writes character-level annotations and checks them with the official evaluator.
-
-### Data versions
-
-The notebook setting `DATA_VERSION` selects the generator.
-
-| | v1 (`data/synthetic_v1/`) | v2 (`data/synthetic/`, default) |
-|---|---|---|
-| Surnames / first names per pool | 20 / 24 | 1,255 / 274 (train), 1,223 / 242 (eval) |
-| Patronymics | 32 | 868 |
-| Name surface forms | full, `Прізвище І.П.`, `І.П. Прізвище` | + `Прізвище Ім'я`, `Ім'я Прізвище` |
-| Streets | 15 | 3,527 mined, with street type (вул., просп., пров., бульв., пл., …) |
-| Address shapes | 3 street styles × 3 orders | ~12 shapes, house numbers `12-А`, `12/3`, village + district + oblast, settlement-only addresses after `уродженця`, `жителя`, `в`, `у` |
-| `ІНФОРМАЦІЯ` | dates, 8 unit names, e-mail, URL, nick | + company names after `ТОВ / ПрАТ / АТ «…»`, titles after `під назвою «…»`, generated units / ТЦК names, logins; unknown subtype is no longer always a birth date |
-| Dates / phones / passports | 4 / 3 / 2 formats | 8 / 8 / 5 formats; `року` stays outside the span when the text already has it |
-
-Train and eval name pools are split by a hash of the lemma; `scripts/verify_synthetic_data.py`
-proves that they do not overlap. Rebuild the v2 resources with:
+**1. Preprocessing: synthetic training data.** Generation is deterministic: each document is seeded by its ID, and
+splits are fixed by `data/synthetic/splits.csv`.
 
 ```bash
-python scripts/build_resources.py   # writes notebooks/resources/{name_lexicon,streets,settlements}.csv
+python scripts/build_resources.py                     # name lexicon, streets, settlements (v2 resources)
+(cd notebooks && jupyter nbconvert --to notebook --execute generate_data.ipynb --inplace)
+python scripts/build_atypical.py                      # test_c (atypical names)
+python scripts/build_train_hard.py                    # train v3 (optional)
+python scripts/verify_synthetic_data.py               # offsets, self-check = 1.0, split / name-pool separation
 ```
 
-The inflected lexicon is automatic (pymorphy3), not manually reviewed like
-`name_declensions.csv`; surnames that pymorphy3 cannot inflect for both genders are dropped.
-
-## Known Data Findings
-
-- 48% of official-test persons appear in two to five surface forms in one document.
-- `ІНФОРМАЦІЯ` is mostly birth dates and institution/unit names.
-- `НОМЕР` includes phones, РНОКПП values, license plates, IBANs, and passports.
-- Real judge, clerk, lawyer, and notary names remain in some training documents.
-- The register also leaves some personal e-mails and РНОКПП unmasked; the synthetic gold
-  misses them, so a few "false positives" on synthetic data are real PII.
-- The official test is mostly Supreme Court cassation decisions, while training spans
-  multiple courts and proceeding types.
-- About 25% of synthetic name-case decisions are not confident and fall back to the
-  nominative case. Feminine accusative names are the weakest case.
-- Clear-text surname-only or first-name-only names are not fully detected.
-
-Enhanced exploratory analysis: [`notebooks/enhanced_eda.ipynb`](notebooks/enhanced_eda.ipynb).
-Data quality report: [`docs/data-quality.md`](docs/data-quality.md) (written for v1).
-
-## Models
-
-### Regex baseline
-
-[`scripts/regex_baseline.py`](scripts/regex_baseline.py): regular expressions plus the
-reviewed name table; no model. Results in [`docs/baselines/regex.md`](docs/baselines/regex.md).
-Official relaxed macro F1 0.4845. **Caveat:** the "improved" regex rules were compared on the
-official test, so that number is exploratory, not a clean held-out score.
-
-### Neural NER baseline
-
-[`scripts/ner_baseline.py`](scripts/ner_baseline.py): `FacebookAI/xlm-roberta-base` with a
-BIO token-classification head, trained on v1 synthetic data (RTX 4090, 26 min).
-Results in [`docs/baselines/ner.md`](docs/baselines/ner.md).
-
-| Official test (single final run) | P | R | F1 |
-|---|---:|---:|---:|
-| ОСОБА | 0.991 | 0.931 | 0.960 |
-| АДРЕСА | 0.879 | 0.468 | 0.611 |
-| НОМЕР | 0.927 | 0.772 | 0.843 |
-| ІНФОРМАЦІЯ | 0.946 | 0.417 | 0.579 |
-| **Macro** | | | **0.748** (strict 0.663) |
-
-CPU inference on the official test: 21 min, 1.7 GB RSS.
-
-The trained weights are **not** in git. Checkpoints go to `models/` of the HF artifacts repo;
-place the selected one in `baselines/ner_xlm_roberta/selected/` (or pass `--checkpoint`).
-
-### Hybrid layer
-
-[`scripts/hybrid.py`](scripts/hybrid.py) post-processes the model spans:
-
-1. **boundary repair**: spans are grown to whole words, stripped of punctuation and
-   quotes, the final dot is kept only for initials / abbreviations, address pieces split by
-   `, ` and name pieces split by a space are joined;
-2. **rules** for fixed-shape PII: IBAN (mod-97; State Treasury and court / prosecutor
-   accounts excluded), РНОКПП (keyword or checksum), phones (court / fax / office numbers
-   excluded), passports and ID cards (keyword), plates, military-unit numbers, personal
-   e-mails (role mailboxes and legal-entity addresses excluded), social-network URLs,
-   `@nicknames`, birth / death dates (keyword or directly after a person);
-3. **merge**: a rule span replaces overlapping model spans, except that persons and
-   addresses keep digits inside them.
-
-Rules were designed on train / dev data only. Rule precision (IoU ≥ 0.5) on the internal
-sets: РНОКПП 0.97–0.99, IBAN 1.00, plates 0.98–1.00 (0.72 on dev, where fleet lists of
-company vehicles are unlabelled), phones 0.90–1.00, passports 1.00.
-
-`ner_baseline.py infer` applies the hybrid layer by default (`--no-hybrid` switches it off)
-and can save the raw model spans (`--raw-output`) for ablations:
+**2. Training** (GPU; about 26 min on an RTX 4090; `--device mps` works on Apple Silicon):
 
 ```bash
-python scripts/hybrid_eval.py rules --truth data/synthetic/dev.jsonl
-python scripts/hybrid_eval.py ablation --truth data/synthetic/dev.jsonl --raw dev.raw.jsonl
-```
-
-`hybrid_eval.py` refuses the official test unless `--final` is passed.
-
-### Round 2: atypical names and existing models
-
-Plan, systems and protocol: [`docs/experiments-round2.md`](docs/experiments-round2.md).
-
-- `scripts/build_atypical.py` builds `test_c` as minimal pairs with `test_a`: in each variant exactly one person is
-  rewritten with one hard name shape (double surname / first name, apostrophe, homonym / indeclinable / foreign
-  surname, uppercase, surname-only, name + patronymic, Latin script), everything else is unchanged;
-- `scripts/slice_eval.py` scores any system per surface shape, case × gender and subtype, and (`--base-truth`)
-  compares the same mentions in `test_a` and `test_c` per phenomenon, with bootstrap intervals;
-- `scripts/external_models.py` runs OpenAI Privacy Filter, knowledgator GLiNER-PII and `illia-dagil/pii-ua`
-  (mapping / threshold chosen on dev), `scripts/gliner_finetune.py` and `scripts/opf_data.py` fine-tune two of them
-  on our data (environment: `requirements-external.txt`);
-- `scripts/vast_experiments.sh` runs all of it, plus XLM-R v1 / v2, on one GPU (it replaces `vast_train.sh`, which
-  lacked the organizers' `data/evaluate.py` needed for dev epoch selection).
-
-## Setup
-
-macOS / Linux:
-
-```bash
-python -m venv .venv            # or: uv venv --python 3.12 .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m ipykernel install --user --name nlp-anonymization --display-name "Python (nlp-anonymization)"
-```
-
-Windows PowerShell: the same with `.venv\Scripts\python`.
-
-## Reproducing Everything
-
-```bash
-python scripts/build_resources.py                       # v2 resources (needs data/external/name_freq_dict_uk)
-cd notebooks && python -m jupyter nbconvert --to notebook --execute generate_data.ipynb --inplace && cd ..
-python scripts/verify_synthetic_data.py                 # offsets, self-check 1.0, split / name-pool separation
-python -m pytest -q tests
-
-# training (GPU; --device mps works on Apple Silicon but is slow)
 python scripts/ner_baseline.py train --data-dir data/synthetic --output-dir baselines/ner_xlm_roberta_v2 \
   --seed 42 --epochs 3 --batch-size 8 --gradient-accumulation 2 --learning-rate 2e-5 \
   --max-length 256 --stride 128
+```
 
-# internal evaluation (raw spans saved for the hybrid ablation)
-python scripts/ner_baseline.py infer --split dev --checkpoint baselines/ner_xlm_roberta_v2/selected \
-  --output preds/dev.jsonl --raw-output preds/dev.raw.jsonl
-python scripts/hybrid_eval.py ablation --truth data/synthetic/dev.jsonl --raw preds/dev.raw.jsonl
+The epoch with the best dev relaxed macro F1 is copied to `baselines/ner_xlm_roberta_v2/selected/`. Add
+`--max-train-docs 16 --max-dev-docs 4 --epochs 1` for a quick smoke run.
 
-# official test: once, after all choices are fixed
+**3. Evaluation on internal splits** (`dev`, `test_a`, `test_b`, `test_c`):
+
+```bash
+python scripts/ner_baseline.py infer --split test_a --checkpoint baselines/ner_xlm_roberta_v2/selected \
+  --output preds/test_a.jsonl --raw-output preds/test_a.raw.jsonl
+python scripts/ner_baseline.py evaluate --split test_a --predictions preds/test_a.jsonl --output preds/test_a.metrics.json
+python scripts/hybrid_eval.py ablation --truth data/synthetic/test_a.jsonl --raw preds/test_a.raw.jsonl
+python scripts/slice_eval.py --truth data/synthetic/test_c.jsonl --base-truth data/synthetic/test_a.jsonl \
+  --pred ours=preds/test_c.jsonl --base-pred ours=preds/test_a.jsonl --out preds/pairs.json
+```
+
+**4. Final evaluation on the annotated test set** (once, after every choice is fixed):
+
+```bash
 python scripts/ner_baseline.py infer --split official --cpu --offline \
   --checkpoint baselines/ner_xlm_roberta_v2/selected --output preds/official.jsonl
 python data/evaluate.py data/test/court_cases.jsonl preds/official.jsonl
 ```
 
-Manual review UI: `cd notebooks && python review_app.py`, then open `http://localhost:8765`.
-
-Rebuild the EDA notebook and the quality report:
+**5. Baselines and comparisons:**
 
 ```bash
-python scripts/build_enhanced_eda.py
-python scripts/build_quality_report.py
+python scripts/regex_baseline.py                      # regex baseline; rewrites docs/baselines/regex.md (committed report: v1 data)
+python scripts/hybrid_eval.py rules --truth data/synthetic/dev.jsonl   # precision of each rule
+.venv-ext/bin/python scripts/external_models.py --help                 # GLiNER-PII, OpenAI Privacy Filter, pii-ua
+STAGES="xlmr xlmr_v3 external gliner_ft" bash scripts/vast_experiments.sh   # all GPU experiments in one run
 ```
 
-## Current Implementation Status
+## Evaluation protocol
 
-Done:
+`data/evaluate.py` reports relaxed and strict NER macro F1 over the four categories (relaxed F1 is the main metric),
+deanonymization risk by name, and consistency B³ F1. To prevent leakage:
 
-- data-source analysis and train / test EDA;
-- synthetic data v1 and v2 (larger name lexicon, mined addresses, more formats);
-- case and gender rules, clear-text name labelling, address-region handling;
-- self-check against `data/evaluate.py`, split and name-pool separation checks;
-- manual review of 20 dev documents ([`docs/manual-review.md`](docs/manual-review.md));
-- regex baseline;
-- neural NER baseline (XLM-R base, v1 data): official relaxed F1 0.748;
-- hybrid layer: rules for structured PII and span-boundary repair;
-- CPU / RAM / time check of the neural baseline (21 min, 1.7 GB).
+- the test set's `annotations` and `pseudonymized` fields are never used for training, rule design or tuning;
+  epochs, thresholds and rules are chosen on the synthetic dev split only;
+- splits are disjoint by document ID, and synthetic test names never appear in the training name pool
+  (`verify_synthetic_data.py`); no `test_c` surname reaches train v3;
+- `hybrid_eval.py`, `slice_eval.py` and `external_models.py` refuse the test set unless `--final` is passed.
 
-- round 2 code: atypical-name test set, slice evaluation, external baselines (zero-shot + fine-tuned).
+## Limitations
 
-Next:
+- `ІНФОРМАЦІЯ` and `АДРЕСА` recall on the real test set (0.50 and 0.69) stays well below `ОСОБА` (0.96). The
+  synthetic data does not cover every way these appear in Supreme Court decisions.
+- Atypical names hurt the v2 model: names in Latin script, fully uppercase surnames and double first names are
+  often missed (`docs/results/compare_methods.md`). Training on v3 closes most of this gap on synthetic data.
+- The data quality report (`docs/data-quality.md`) was written for synthetic v1.
 
-- run `scripts/vast_experiments.sh` and fill the results of [`docs/experiments-round2.md`](docs/experiments-round2.md);
-- retrain XLM-R on v2 data; compare v1-trained vs v2-trained on both internal test versions;
-- hybrid ablation on dev / test_a / test_b with the new model;
-- person-mention linking (`Петренко О.О.` ↔ `Петренка Олега Олеговича`) to cut
-  deanonymization risk and raise consistency;
-- cosine-similarity evaluation (`data/evaluate.py --cosine`);
-- a single CLI + Docker image with the model inside (offline);
-- public NER datasets / other models (`uk_ner_web_trf_13class`, spaCy, Stanza) as comparisons;
-- choose an open licence and add a `LICENSE` file;
-- final submission and presentation.
+## Authors
 
-## Evaluation
-
-The self-score of every synthetic set against itself must be 1.0. This proves offsets
-and output format, not model quality.
-
-The primary ranking metric is relaxed NER macro F1 over the four PII categories.
-Strict F1, deanonymization risk, consistency, and cosine similarity are also available
-from `data/evaluate.py`:
-
-```bash
-python data/evaluate.py data/test/court_cases.jsonl submission.jsonl [--cosine]
-```
-
-## Anti-Leakage Rules
-
-- Never use official-test `annotations` or `pseudonymized` text for training, rule design or tuning.
-- Never tune hyperparameters, thresholds or rules on the official test.
-- Keep all splits disjoint by document ID; reuse `data/synthetic/splits.csv`.
-- Keep synthetic test names outside the synthetic training name pool.
-- Report the official-test result only after model selection and training are fixed.
-
-## Repository Layout
-
-| Path | Purpose |
-|---|---|
-| `docs/DECISION_LOG.md` | Decisions, experiments, and synthetic-data methodology |
-| `docs/data-quality.md`, `docs/manual-review.md` | Synthetic-data quality report and manual review |
-| `docs/baselines/` | Regex and NER baseline reports |
-| `docs/presentation-notes.md` | Interim presentation facts and slide outline |
-| `notebooks/data_stats.ipynb` | Exploratory data analysis |
-| `notebooks/generate_data.ipynb` | Synthetic training-data pipeline (`DATA_VERSION` 1 / 2) |
-| `notebooks/synth_utils.py` | Generation and name-inflection logic |
-| `notebooks/resources/name_declensions.csv` | Reviewed Ukrainian name forms (v1 + v2) |
-| `notebooks/resources/name_lexicon.csv`, `streets.csv`, `settlements.csv` | v2 resources, built by `scripts/build_resources.py` (not in git) |
-| `notebooks/case_eval/` | Real-name gold set and Lapa comparison |
-| `notebooks/review_app.py` | Local manual-review application |
-| `scripts/build_resources.py` | Builds the v2 resources |
-| `scripts/regex_baseline.py` | Regex baseline |
-| `scripts/ner_baseline.py` | XLM-R training / inference / evaluation |
-| `scripts/hybrid.py`, `scripts/hybrid_eval.py` | Hybrid layer and its evaluation |
-| `scripts/verify_synthetic_data.py` | Structural and anti-leakage checks |
-| `scripts/build_atypical.py`, `scripts/slice_eval.py` | Atypical-name test set and per-slice evaluation |
-| `scripts/external_models.py`, `gliner_finetune.py`, `opf_data.py` | Existing models as baselines (zero-shot / fine-tuned) |
-| `scripts/pseudonyms.py` | Pseudonym assignment shared by all systems |
-| `scripts/vast_experiments.sh` | All round-2 GPU experiments in one run |
-| `data/evaluate.py` | Official task evaluator (not in git) |
+- Ostap Pavlyshyn
+- Sofiia Sampara ([@sofiasampara76](https://github.com/sofiasampara76))
+- [@Ovkubiky](https://github.com/Ovkubiky)
+- [@Vladick102](https://github.com/Vladick102)
 
 ## License
 
-No licence has been chosen yet; the task requires publishing the solution under an open
-licence, so a `LICENSE` file must be added before the final release. Note that
-`lang-uk/name_freq_dict_uk` is GPL-3.0 and dataset licences must be listed in the release.
+Code: [MIT](LICENSE). The name dictionary `lang-uk/name_freq_dict_uk` used to build the generator resources is
+GPL-3.0. The court corpus and the annotated test set come from the source dataset linked above and are not
+redistributed here.

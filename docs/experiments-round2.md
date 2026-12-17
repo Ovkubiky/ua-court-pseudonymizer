@@ -132,5 +132,8 @@ pipeline pins `transformers<5`.
 
 ## Results
 
-To be filled after the run: main table (relaxed / strict macro F1, deanonymization risk, consistency per system on
-dev, test_a, test_b, official), paired table test_a → test_c per phenomenon, CPU time and RAM per system.
+- Methods 1 / 2 / 2B on dev, test_a, test_b and test_c (per phenomenon, with 95% CIs): [`results/compare_methods.md`](results/compare_methods.md)
+- External models, zero-shot and fine-tuned: [`results/external_models.md`](results/external_models.md)
+- Hybrid-layer ablation: [`results/hybrid_ablation.md`](results/hybrid_ablation.md)
+- Person-mention linking: [`results/linking.md`](results/linking.md)
+- Final system on the official test (single run, CPU time and RAM): [`results/final_official.md`](results/final_official.md)

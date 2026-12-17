@@ -21,7 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ -f /venv/main/bin/activate ]; then source /venv/main/bin/activate; fi   # python + CUDA torch of the image
 
-REPO=${HF_REPO:-ovkubiky/ua-court-pseudonymizer-artifacts}
+REPO=${HF_REPO:-ua-court-pseudonymizer/ua-court-pseudonymizer-artifacts}
 STAGES=${STAGES:-"xlmr external gliner_ft opf_ft"}
 SPLITS="dev test_a test_b test_c"
 EXT=.venv-ext/bin/python

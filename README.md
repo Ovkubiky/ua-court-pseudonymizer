@@ -238,10 +238,10 @@ deanonymization risk by name, and consistency B³ F1. To prevent leakage:
 
 ## Authors
 
-- Ostap Pavlyshyn
+- Oleksandra Ostafiichuk ([@Ovkubiky](https://github.com/Ovkubiky))
 - Sofiia Sampara ([@sofiasampara76](https://github.com/sofiasampara76))
-- [@Ovkubiky](https://github.com/Ovkubiky)
-- [@Vladick102](https://github.com/Vladick102)
+- Vladyslav Sydorak ([@Vladick102](https://github.com/Vladick102))
+- Ostap Pavlyshyn ([@Ostik24](https://github.com/Ostik24))
 
 ## License
 

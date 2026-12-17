@@ -8,7 +8,11 @@ The system is an XLM-RoBERTa token classifier trained on synthetic labelled cour
 layer sits on top of it, and a person-mention linker makes sure that `Петренко О.О.` and `Петренка Олега Олеговича`
 get the same pseudonym.
 
-**Model:** [`ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`](https://huggingface.co/ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer) on the Hugging Face Hub.
+**Model on the Hugging Face Hub:** [`ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`](https://huggingface.co/ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer).
+This is the round-1 checkpoint (trained on synthetic v1 data, relaxed F1 0.748), not the final system. The final v2
+checkpoint is not published yet.
+
+**Presentation:** [`docs/presentation.pdf`](docs/presentation.pdf) (Ukrainian).
 
 | Category | What it covers |
 |---|---|
@@ -48,7 +52,9 @@ Thresholds and category mappings were chosen on dev:
 | OpenAI Privacy Filter, zero-shot | 0.257 |
 
 Full tables: [`docs/results/`](docs/results/). They include the atypical-name evaluation (double surnames, Latin
-script, uppercase, surname-only, … with 95% CIs), the hybrid-layer ablation and the linking ablation.
+script, uppercase, surname-only, … with 95% CIs), the hybrid-layer ablation, the linking ablation and cosine
+similarity ([`cosine.md`](docs/results/cosine.md): 0.836 for the gold pseudonymization; the final system's cosine
+has not been measured).
 
 ## How it works
 
@@ -94,10 +100,12 @@ JSONL: {"id": ..., "annotations": [{"start": 19, "end": 42, "pseudonym": "ОСО
 | `scripts/slice_eval.py`, `compare_methods.py`, `ext_table.py` | Per-slice / paired atypical-name evaluation and result tables |
 | `scripts/vast_experiments.sh`, `vast_sync.sh` | Runs all GPU experiments on one rented machine |
 | `tests/` | Unit tests (pytest) |
-| `docs/DECISION_LOG.md` | Design decisions and synthetic-data methodology |
-| `docs/experiments-round2.md` | Experiment questions, systems and protocol |
-| `docs/results/`, `docs/baselines/` | Result tables |
-| `docs/data-quality.md`, `docs/manual-review.md` | Synthetic-data quality report (v1) and manual review of 20 documents |
+| **Documentation** | |
+| [`docs/README.md`](docs/README.md), [`scripts/README.md`](scripts/README.md) | Indexes of the documentation and of all scripts |
+| `docs/data/` | Synthetic-data decisions (`DECISION_LOG.md`), quality report (v1), manual review of 20 documents |
+| `docs/round2/` | Round-2 experiment questions, systems and protocol |
+| `docs/results/`, `docs/baselines/` | Result tables (final system first) and round-1 baseline reports |
+| `docs/overview/`, `docs/presentation.pdf` | Project status, presentation notes and the final presentation |
 
 ## Installation
 
@@ -146,12 +154,14 @@ carry `annotations` (`start`, `end`, `entity`, `pseudonym`, character offsets in
 ### Pseudonymize documents with the trained model
 
 ```bash
-# any JSONL with `id` and `original`; the model is downloaded from the Hugging Face Hub
-python scripts/ner_baseline.py infer --input my_docs.jsonl --output preds/my_docs.jsonl --cpu
+# any JSONL with `id` and `original`
+python scripts/ner_baseline.py infer --input my_docs.jsonl --output preds/my_docs.jsonl --cpu \
+  --checkpoint baselines/ner_xlm_roberta_v2/selected
 ```
 
-`--checkpoint` accepts a local directory or a Hub model ID (default: the published model). `--no-hybrid` switches off
-the rule layer. `--offline` uses only locally cached files.
+`--checkpoint` accepts a local directory (default: `baselines/ner_xlm_roberta_v2/selected`, produced by step 2
+below) or a Hugging Face model ID such as `ua-court-pseudonymizer/xlm-roberta-base-ua-pseudonymizer`.
+`--no-hybrid` switches off the rule layer. `--offline` uses only locally cached files.
 
 ### Full pipeline
 
@@ -222,7 +232,9 @@ deanonymization risk by name, and consistency B³ F1. To prevent leakage:
   synthetic data does not cover every way these appear in Supreme Court decisions.
 - Atypical names hurt the v2 model: names in Latin script, fully uppercase surnames and double first names are
   often missed (`docs/results/compare_methods.md`). Training on v3 closes most of this gap on synthetic data.
-- The data quality report (`docs/data-quality.md`) was written for synthetic v1.
+- The data quality report (`docs/data/data-quality.md`) was written for synthetic v1.
+- The final v2 checkpoint is not published, and the Hub model is the round-1 checkpoint. Reproducing the final
+  numbers requires retraining (step 2).
 
 ## Authors
 

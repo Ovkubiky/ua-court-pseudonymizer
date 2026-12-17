@@ -537,8 +537,9 @@ def build_parser() -> argparse.ArgumentParser:
     source = infer_parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--split", choices=("train", "dev", "test_a", "test_b", "test_c", "official"))
     source.add_argument("--input", type=Path, help="any JSONL file with `id` and `original` fields")
-    infer_parser.add_argument("--checkpoint", default=PUBLISHED_CHECKPOINT,
-                              help="local checkpoint directory or Hugging Face model ID (default: %(default)s)")
+    infer_parser.add_argument("--checkpoint", default="baselines/ner_xlm_roberta_v2/selected",
+                              help="local checkpoint directory (default: %(default)s) or a Hugging Face model ID, "
+                                   f"e.g. the published round-1 model {PUBLISHED_CHECKPOINT}")
     infer_parser.add_argument("--output", type=Path, required=True)
     infer_parser.add_argument("--max-length", type=int, default=256)
     infer_parser.add_argument("--stride", type=int, default=128)

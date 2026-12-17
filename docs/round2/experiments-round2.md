@@ -132,8 +132,8 @@ pipeline pins `transformers<5`.
 
 ## Results
 
-- Methods 1 / 2 / 2B on dev, test_a, test_b and test_c (per phenomenon, with 95% CIs): [`results/compare_methods.md`](results/compare_methods.md)
-- External models, zero-shot and fine-tuned: [`results/external_models.md`](results/external_models.md)
-- Hybrid-layer ablation: [`results/hybrid_ablation.md`](results/hybrid_ablation.md)
-- Person-mention linking: [`results/linking.md`](results/linking.md)
-- Final system on the official test (single run, CPU time and RAM): [`results/final_official.md`](results/final_official.md)
+- Methods 1 / 2 / 2B on dev, test_a, test_b and test_c (per phenomenon, with 95% CIs): [`compare_methods.md`](../results/compare_methods.md)
+- External models, zero-shot and fine-tuned: [`external_models.md`](../results/external_models.md)
+- Hybrid-layer ablation: [`hybrid_ablation.md`](../results/hybrid_ablation.md)
+- Person-mention linking: [`linking.md`](../results/linking.md)
+- Final system on the official test (single run, CPU time and RAM): [`final_official.md`](../results/final_official.md)

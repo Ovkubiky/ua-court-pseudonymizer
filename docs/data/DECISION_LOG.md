@@ -22,7 +22,7 @@ python -m venv .venv
 .venv\Scripts\python -m ipykernel install --user --name nlp-anonymization --display-name "Python (nlp-anonymization)"
 ```
 
-The organizers' data is not in git. Put it under `data/`: `data/train/2024-court-decisions.parquet`, `data/test/court_cases.jsonl` and `data/evaluate.py`. Then run `generate_data.ipynb`. It reuses `data/synthetic/splits.csv` if that file exists and writes `data/synthetic/{train,dev,test_a,test_b}.jsonl` in about 20 s.
+The official test and training corpus are not in git. Put it under `data/`: `data/train/2024-court-decisions.parquet`, `data/test/court_cases.jsonl` and `data/evaluate.py`. Then run `generate_data.ipynb`. It reuses `data/synthetic/splits.csv` if that file exists and writes `data/synthetic/{train,dev,test_a,test_b}.jsonl` in about 20 s.
 
 ## Stage 1: Look at the data (`data_stats.ipynb`)
 
@@ -35,7 +35,7 @@ The organizers' data is not in git. Put it under `data/`: `data/train/2024-court
 Findings that shaped the data:
 - **Persons change form.** 48% of test persons appear in 2–5 surface forms within one document: different grammatical cases, full name vs initials.
 - **`ІНФОРМАЦІЯ` and `НОМЕР` mix subtypes.** `ІНФОРМАЦІЯ` is mostly birth dates (49%) and unit/institution names (24%). `НОМЕР` covers phones, tax IDs (ІПН), plates, IBANs and more.
-- **Real names are left in clear text.** In 64% of train documents, judges, clerks and lawyers are named openly. The task requires anonymizing every natural person, so these names must be labelled too.
+- **Real names are left in clear text.** In 64% of train documents, judges, clerks and lawyers are named openly. The goal is to anonymize every natural person, so these names must be labelled too.
 - **The official test is small.** 168 `ІНФОРМАЦІЯ` mentions give a ±7 pp confidence interval, which is too coarse for per-subtype conclusions.
 
 **Decisions:**
@@ -128,14 +128,13 @@ dictionary and a postal address base, and the v1 model's recall there was 0.47 (
 
 v1 output is kept for comparison; both versions are in the HF artifacts repo.
 
-## Known limitations and next steps
+## Known limitations
 
 - **Unsure cases.** About 25% of name gaps are unsure and default to the nominative.
 - **Gender** is taken from context for about 40% of persons; the rest get a random gender. This sometimes produces mismatches like «Мельник Олена … звернувся».
-- **Small lists.** There are about 24 first names and 32 surnames per gender, and 15 streets. Next: use `lang-uk/name_freq_dict_uk`.
+- **Small lists** (v1 only): about 24 first names and 32 surnames per gender, and 15 streets. v2 replaced them with `lang-uk/name_freq_dict_uk` and mined streets (Stage 5).
 - **Unusual clear-text names** (surname only, or first name without patronymic) are not detected.
-- **Next:**
-  - manual review of 15–20 dev documents (in progress);
-  - a baseline NER (`xlm-roberta-base` or `uk_ner_web_trf_base`);
-  - an ablation: all names in the nominative vs rule-based cases;
-  - deciding whether a stronger LLM is worth testing on the gold set (cost estimate: about $1–2 for the gold set).
+
+What happened after this log: manual review of 20 dev documents (`docs/data/manual-review.md`), the XLM-R baseline
+(`docs/baselines/ner.md`), round 2 and the final system (README, «Status»). The repository
+has no results for the ablation «all names in the nominative vs rule-based cases» or for a stronger LLM on the gold set.
